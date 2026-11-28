@@ -638,7 +638,7 @@ function RuleForm({
   );
   const [guards, setGuards] = useState<string[]>(rule?.guardrails ?? []);
   const [native, setNative] = useState(rule?.passthrough ?? "");
-  const [ownKey, setOwnKey] = useState(rule?.caller_provider_key ?? "refused");
+  const [ownKey, setOwnKey] = useState(rule?.caller_provider_key ?? "allowed");
   const [refused, setRefused] = useState("");
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -735,9 +735,9 @@ function RuleForm({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="refused">Refused: always the gateway's key</SelectItem>
-                <SelectItem value="allowed">Allowed, the caller pays, not counted in budgets</SelectItem>
+                <SelectItem value="allowed">Allowed, the caller pays, not counted in budgets (default)</SelectItem>
                 <SelectItem value="allowed_budgeted">Allowed, and counted in budgets</SelectItem>
+                <SelectItem value="refused">Refused: always the gateway's key</SelectItem>
               </SelectContent>
             </Select>
           </Field>

@@ -833,10 +833,10 @@ pub struct Capture {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CallerKey {
     /// The request is refused: never forwarded with the caller's key and never with Enterplace's in its place.
-    #[default]
     Refused,
-    /// The caller's key is sent in place of Enterplace's. Its spend is recorded as caller-paid and not counted against
-    /// budgets, which limit what the organization pays: rate and token limits still hold.
+    /// The default. The caller's key is sent in place of Enterplace's. Its spend is recorded as caller-paid and not
+    /// counted against budgets, which limit what the organization pays: rate and token limits still hold.
+    #[default]
     Allowed,
     /// As `Allowed`, and its spend counts against budgets as any other.
     AllowedBudgeted,

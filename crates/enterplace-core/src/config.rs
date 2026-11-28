@@ -4268,12 +4268,12 @@ fn limits(
     limits.buffer_stream = rule.buffer_stream;
     limits.budget_headers = rule.budget_headers;
     limits.caller_provider_key = match rule.caller_provider_key.as_deref() {
-        None | Some("refused") => CallerKey::Refused,
-        Some("allowed") => CallerKey::Allowed,
+        Some("refused") => CallerKey::Refused,
+        None | Some("allowed") => CallerKey::Allowed,
         Some("allowed_budgeted") => CallerKey::AllowedBudgeted,
         Some(other) => {
             errors.push(format!(
-                "{}: caller_provider_key is \"{other}\". It is refused (the default: a request that carries x-enterplace-provider-key is refused), allowed (the caller's own provider key is sent, and what it spends is recorded but not counted against budgets) or allowed_budgeted (as allowed, and counted against budgets).",
+                "{}: caller_provider_key is \"{other}\". It is allowed (the default: the caller's own provider key in x-enterplace-provider-key is sent, and what it spends is recorded but not counted against budgets), allowed_budgeted (as allowed, and counted against budgets) or refused (a request that carries the header is refused).",
                 at("caller_provider_key")
             ));
             CallerKey::Refused
@@ -7134,7 +7134,7 @@ rules:
                 cache_ttl_seconds: Some(300),
                 buffer_stream: false,
                 check_stream_every: None,
-                caller_provider_key: CallerKey::Refused,
+                caller_provider_key: CallerKey::Allowed,
                 ..Limits::default()
             }
         );

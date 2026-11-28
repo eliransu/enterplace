@@ -5,6 +5,21 @@ Every change to Enterplace that a user or operator can see, newest first. The fo
 The open source crates and the enterprise features in `enterprise/` (commercial license) share one version number and
 one repository. How a release is made: RELEASING.md.
 
+## [Unreleased]
+
+### Changed
+
+- Callers' own provider keys are allowed by default: a request with `x-enterplace-provider-key` is sent to the
+  provider with the caller's key, its spend recorded as caller-paid. A rule that must use the gateway's key only says
+  `caller_provider_key: refused`.
+
+### Fixed
+
+- A provider key pasted with its scheme (`Bearer sk-...`) is kept without it, so the provider gets the key, not
+  `Bearer Bearer sk-...` (OpenRouter answered "Missing Authentication header").
+- The connection test of an OpenRouter provider checks its key (`GET /key`): its model list answers anyone, so the
+  test passed with a wrong key.
+
 ## [1.0.1] - 2026-11-27
 
 ### Added

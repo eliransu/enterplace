@@ -586,6 +586,14 @@ async fn seal(
     provider: &str,
     value: &str,
 ) -> Result<(), Fail> {
+    // A key copied from a header or a curl line often comes with its scheme: the provider wants the key alone, and
+    // Enterplace adds the scheme the provider expects.
+    let value = value.trim();
+    let value = value
+        .strip_prefix("Bearer ")
+        .or_else(|| value.strip_prefix("bearer "))
+        .unwrap_or(value)
+        .trim();
     let mut act = Act {
         action: "add_credential",
         by: Some((&admin.name, &admin.team)),
@@ -1330,7 +1338,7 @@ async fn policy_get(State(console): State<Console>, headers: HeaderMap) -> Respo
                     "who": who,
                     "models": str_list(r.get("models")),
                     "guardrails": str_list(r.get("guardrails")),
-                    "caller_provider_key": r.get("caller_provider_key").and_then(Value::as_str).unwrap_or("refused"),
+                    "caller_provider_key": r.get("caller_provider_key").and_then(Value::as_str).unwrap_or("allowed"),
                     // As the form edits it: `provider: /path, /path`, one line each.
                     "passthrough": r.get("passthrough").and_then(Value::as_array).map(|list| {
                         list.iter()
@@ -1555,13 +1563,13 @@ fn rule_fields(rule: &mut Map<String, Value>, body: &Map<String, Value>) -> Resu
         rule.insert("guardrails".into(), strings(&guardrails));
     }
     // Whether callers may pay with their own provider key in x-enterplace-provider-key. Only a form that sends it
-    // changes it; refused is the default, so it is not written.
+    // changes it; allowed is the default, so it is not written.
     match body.get("caller_provider_key").and_then(Value::as_str) {
         None => {}
-        Some("" | "refused") => {
+        Some("" | "allowed") => {
             rule.remove("caller_provider_key");
         }
-        Some(mode @ ("allowed" | "allowed_budgeted")) => {
+        Some(mode @ ("refused" | "allowed_budgeted")) => {
             rule.insert("caller_provider_key".into(), mode.into());
         }
         Some(other) => {

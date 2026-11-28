@@ -255,9 +255,15 @@ pub(crate) async fn test_provider(state: &AppState, version: &Snapshot, index: u
         &provider.key_weights,
         provider.least_used_key,
     );
+    // OpenRouter lists its models to anyone, so a model list proves nothing about the key: its key endpoint does.
+    let path = if provider.url.contains("openrouter.ai") {
+        "/v1/key"
+    } else {
+        MODELS
+    };
     let built = axum::http::Request::builder()
         .method(Method::GET)
-        .uri(MODELS)
+        .uri(path)
         .header("anthropic-version", "2023-06-01")
         .body(())
         .map_err(|err| err.to_string())
@@ -267,7 +273,7 @@ pub(crate) async fn test_provider(state: &AppState, version: &Snapshot, index: u
                 provider,
                 &parts,
                 &axum::body::Bytes::new(),
-                MODELS,
+                path,
                 None,
                 "",
                 key,
@@ -286,7 +292,7 @@ pub(crate) async fn test_provider(state: &AppState, version: &Snapshot, index: u
     let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     let mut result = json!({
         "provider": provider.name,
-        "call": format!("GET {MODELS}"),
+        "call": format!("GET {path}"),
         "latency_ms": latency_ms,
         "key": key.and_then(|k| ids.get(k).cloned()),
     });

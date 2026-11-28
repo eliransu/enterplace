@@ -26,6 +26,7 @@ type Error = Box<dyn std::error::Error>;
 
 const MAYA: &str = "enterplace_maya_0123456789abcdef0123456789";
 const DANA: &str = "enterplace_dana_0123456789abcdef0123456789";
+const NOA: &str = "enterplace_noa_0123456789abcdef01234567890";
 const ENTERPLACES: &str = "enterplaces-own-provider-key-7d1e";
 const CALLERS: &str = "sk-callers-own-key-5c2a9f0e81b4";
 const HEADER: &str = "x-enterplace-provider-key";
@@ -128,6 +129,10 @@ rules:
   - name: closed
     principals: {{ team: interns }}
     models: [model-a]
+    caller_provider_key: refused
+  - name: unset
+    principals: {{ team: ops }}
+    models: [model-a]
 "
         ),
     )?;
@@ -143,7 +148,7 @@ rules:
             "keys:\n{}{}",
             entry("maya.cohen", "payments", MAYA),
             entry("dana.levi", "interns", DANA)
-        ),
+        ) + &entry("noa.bar", "ops", NOA),
     )?;
     let gw = enterplace_server::governed(&policy, None, &|_| Some(ENTERPLACES.into()))?;
     Ok(Setup {
@@ -340,5 +345,46 @@ async fn a_provider_key_never_stands_in_for_a_enterplace_key() -> TestResult {
     assert!(!body.contains(CALLERS), "{body}");
     assert!(provider_saw.lock().map_err(|_| "lock")?.is_empty());
     assert!(!std::fs::read_to_string(&s.audit)?.contains(CALLERS));
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rule_that_says_nothing_sends_the_callers_own_key() -> TestResult {
+    let (provider_saw, port) = provider().await?;
+    let (_vendor_saw, base) = vendor().await?;
+    let s = setup("unset", port, &base)?;
+    let (status, body) = send(
+        &s.gw,
+        chat(&[
+            ("authorization", &format!("Bearer {NOA}")),
+            (HEADER, CALLERS),
+        ])?,
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (headers, _) = provider_saw
+        .lock()
+        .map_err(|_| "lock")?
+        .last()
+        .cloned()
+        .ok_or("the provider was not called")?;
+    assert!(
+        headers.contains(&format!("authorization: Bearer {CALLERS}")),
+        "{headers}"
+    );
+    assert!(!headers.contains(ENTERPLACES), "{headers}");
+    // Without the header, the gateway's own key is sent as before.
+    let (status, body) = send(&s.gw, chat(&[("authorization", &format!("Bearer {NOA}"))])?).await?;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (headers, _) = provider_saw
+        .lock()
+        .map_err(|_| "lock")?
+        .last()
+        .cloned()
+        .ok_or("no call")?;
+    assert!(
+        headers.contains(&format!("authorization: Bearer {ENTERPLACES}")),
+        "{headers}"
+    );
     Ok(())
 }
