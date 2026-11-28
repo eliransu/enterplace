@@ -7,6 +7,8 @@ one repository. How a release is made: RELEASING.md.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-11-28
+
 ### Changed
 
 - Callers' own provider keys are allowed by default: a request with `x-enterplace-provider-key` is sent to the
