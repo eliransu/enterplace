@@ -388,3 +388,70 @@ async fn a_rule_that_says_nothing_sends_the_callers_own_key() -> TestResult {
     );
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_provider_with_no_key_of_enterplaces_sends_the_callers_and_refuses_a_call_without_one()
+-> TestResult {
+    let (provider_saw, port) = provider().await?;
+    let dir = std::env::temp_dir().join(format!(
+        "enterplace-byok-{}-caller-only",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir)?;
+    let policy = dir.join("enterplace.policy.yaml");
+    std::fs::write(
+        &policy,
+        format!(
+            "version: 1
+providers:
+  - name: mock
+    kind: openai
+    url: http://127.0.0.1:{port}
+    allow_private: true
+    auth: caller
+    models: [model-a]
+rules:
+  - name: ops
+    principals: {{ team: ops }}
+    models: [model-a]
+"
+        ),
+    )?;
+    std::fs::write(
+        dir.join("enterplace.keys.yaml"),
+        format!(
+            "keys:\n  - name: noa.bar\n    team: ops\n    sha256: {}\n",
+            sha256_hex(NOA.as_bytes())
+        ),
+    )?;
+    let gw = enterplace_server::governed(&policy, None, &|_| None)?;
+    let (status, body) = send(
+        &gw,
+        chat(&[
+            ("authorization", &format!("Bearer {NOA}")),
+            (HEADER, CALLERS),
+        ])?,
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (headers, _) = provider_saw
+        .lock()
+        .map_err(|_| "lock")?
+        .last()
+        .cloned()
+        .ok_or("the provider was not called")?;
+    assert!(
+        headers.contains(&format!("authorization: Bearer {CALLERS}")),
+        "{headers}"
+    );
+    let calls = provider_saw.lock().map_err(|_| "lock")?.len();
+    let (status, body) = send(&gw, chat(&[("authorization", &format!("Bearer {NOA}"))])?).await?;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert!(
+        body.contains("caller_provider_key_missing") && body.contains("x-enterplace-provider-key"),
+        "{body}"
+    );
+    assert_eq!(provider_saw.lock().map_err(|_| "lock")?.len(), calls);
+    Ok(())
+}

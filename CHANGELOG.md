@@ -7,6 +7,14 @@ one repository. How a release is made: RELEASING.md.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-11-29
+
+### Added
+
+- A provider can keep no key of Enterplace's: `auth: caller`, or **Whose key: Each caller's own key** in the console.
+  Each request sends the caller's own key from `x-enterplace-provider-key`; one without it is refused with
+  `caller_provider_key_missing` (401) and never sent.
+
 ## [1.0.2] - 2026-11-28
 
 ### Changed

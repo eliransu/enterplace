@@ -256,6 +256,39 @@ async fn providers_are_listed_added_edited_and_removed() -> TestResult {
     assert_eq!(list["providers"][0]["retries"], 2);
     assert_eq!(list["providers"][0]["fallback"], "groq");
 
+    // Each caller's own key: added with no key of Enterplace's, and an existing provider switched to it drops its own.
+    let (status, done) = call(
+        &s,
+        "POST",
+        "/console/api/providers",
+        &cookie,
+        Some(json!({ "preset": "openrouter", "auth": "caller", "models": ["google/*"] })),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    let (status, done) = call(
+        &s,
+        "PUT",
+        "/console/api/providers/groq",
+        &cookie,
+        Some(json!({ "models": ["llama-3.3-70b"], "auth": "caller" })),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    let policy = s.policy()?;
+    assert!(
+        !policy.contains("key_env: CARGO_MANIFEST_DIR")
+            && policy.matches("auth: caller").count() == 2,
+        "{policy}"
+    );
+    let (_, list) = call(&s, "GET", "/console/api/providers", &cookie, None).await?;
+    assert!(
+        list["providers"].as_array().is_some_and(|p| p
+            .iter()
+            .any(|p| p["name"] == "openrouter" && p["key"] == "each caller's own key")),
+        "{list}"
+    );
+
     // A name already taken and a fallback that names no provider are refused, with the fix, and nothing changes.
     let before = s.policy()?;
     let (status, refused) = call(

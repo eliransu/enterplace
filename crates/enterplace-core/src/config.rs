@@ -2187,11 +2187,11 @@ fn provider_auth(
     errors: &mut Vec<String>,
 ) -> bool {
     let passthrough = match entry.auth.as_deref() {
-        None | Some("key") => false,
+        None | Some("key" | "caller") => false,
         Some("passthrough") => true,
         Some(other) => {
             errors.push(format!(
-                "{}: auth is \"{other}\". It is key (the default: Enterplace sends the provider key the policy names) or passthrough (each caller's own login, such as a Claude or ChatGPT subscription, is sent on unchanged and Enterplace holds no key).",
+                "{}: auth is \"{other}\". It is key (the default: Enterplace sends the provider key the policy names), caller (Enterplace holds no key: each caller sends their own in x-enterplace-provider-key) or passthrough (each caller's own login, such as a Claude or ChatGPT subscription, is sent on unchanged and Enterplace holds no key).",
                 at("auth")
             ));
             false
@@ -2216,6 +2216,20 @@ fn provider_auth(
                 entry.name
             ));
         }
+    }
+    if entry.auth.as_deref() == Some("caller")
+        && (entry.key_env.is_some()
+            || entry.key_file.is_some()
+            || entry.credential.is_some()
+            || !entry.keys.is_empty()
+            || entry.oci_signing.is_some()
+            || kind.is_some_and(Kind::aws))
+    {
+        errors.push(format!(
+            "{}: provider \"{}\" has auth: caller, so it sends each caller's own key from x-enterplace-provider-key and never a key of Enterplace's. Remove key_env, key_file, credential and keys from it, or remove auth: caller and keep the key.",
+            at("auth"),
+            entry.name
+        ));
     }
     match (entry.identity.as_deref(), passthrough) {
         (None, _) | (Some("required" | "optional"), true) => {}
@@ -2726,6 +2740,9 @@ pub struct Provider {
     /// `auth: passthrough`: Enterplace holds no key for it. Each request carries the caller's own login (a Claude
     /// subscription's OAuth token), sent on unchanged and never kept.
     pub passthrough: bool,
+    /// `auth: caller`: Enterplace holds no key for it. Each request carries the caller's own key in
+    /// x-enterplace-provider-key; one without it is refused before it is sent.
+    pub caller_key_only: bool,
     /// `identity: optional`: a passthrough request without x-enterplace-user is recorded as an unknown person.
     pub identity_optional: bool,
     /// The PEM client certificate chain and key Enterplace presents to the provider (mutual TLS).
@@ -5412,8 +5429,8 @@ fn providers(
             (None, false) if entry.allow_private && kind == Some(Kind::OpenAi) => {}
             // The demo model is answered inside the gateway: there is no provider to send a key to.
             (None, false) if kind == Some(Kind::Demo) => {}
-            // Each caller brings their own login.
-            (None, false) if entry.auth.as_deref() == Some("passthrough") => {}
+            // Each caller brings their own login, or their own key.
+            (None, false) if matches!(entry.auth.as_deref(), Some("passthrough" | "caller")) => {}
             (None, false)
                 if entry.key_file.is_some()
                     || entry.credential.is_some()
@@ -5633,6 +5650,7 @@ fn providers(
                 project_id: entry.project_id.clone(),
                 chat_as_responses: entry.chat_as_responses.unwrap_or(false),
                 passthrough,
+                caller_key_only: entry.auth.as_deref() == Some("caller"),
                 identity_optional: passthrough && entry.identity.as_deref() == Some("optional"),
                 ca_file: entry.ca_file.clone(),
                 client_cert: entry

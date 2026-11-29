@@ -572,6 +572,7 @@ fn route(
         project_id: provider.project_id.clone(),
         chat_as_responses: provider.chat_as_responses,
         passthrough: provider.passthrough,
+        caller_key_only: provider.caller_key_only,
         identity_optional: provider.identity_optional,
         client_cert: provider.client_cert.clone(),
         ca_file: provider.ca_file.clone(),

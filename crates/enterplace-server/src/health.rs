@@ -247,6 +247,13 @@ pub(crate) async fn test_provider(state: &AppState, version: &Snapshot, index: u
             "message": "This provider sends each person's own Claude login. Enterplace holds no key to test: the first request from Claude Code shows whether it works.",
         });
     }
+    if provider.caller_key_only {
+        return json!({
+            "ok": true,
+            "outcome": "caller_key",
+            "message": "Enterplace keeps no key for this provider: each caller sends their own in x-enterplace-provider-key, and their first request shows whether it works.",
+        });
+    }
     let started = Instant::now();
     let ids: Vec<String> = provider.pool.iter().map(|(_, id)| id.clone()).collect();
     let key = state.pool.key(

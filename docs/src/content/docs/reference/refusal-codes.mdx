@@ -91,6 +91,7 @@ Every refusal except `audit_unavailable` is written to the audit log with its co
 | [`model_not_allowed`](#model_not_allowed) | 403 | `permission_error` |
 | [`passthrough_not_allowed`](#passthrough_not_allowed) | 403 | `permission_error` |
 | [`caller_provider_key_not_allowed`](#caller_provider_key_not_allowed) | 403 | `invalid_request_error` |
+| [`caller_provider_key_missing`](#caller_provider_key_missing) | 401 | `invalid_request_error` |
 | [`caller_provider_key_unsupported`](#caller_provider_key_unsupported) | 400 | `invalid_request_error` |
 | [`caller_provider_key_invalid`](#caller_provider_key_invalid) | 400 | `invalid_request_error` |
 | [`unknown_model`](#unknown_model) | 403 | `permission_error` |
@@ -424,6 +425,12 @@ When the refusal names the key's own model list instead (`key_models: true` on t
 **403.** The request carries `x-enterplace-provider-key`, and the caller's rule does not set `caller_provider_key: allowed`. The request is not forwarded, with that key or with Enterplace's.
 
 **Fix:** send it without the header, or ask an admin to set `caller_provider_key: allowed` on the rule. See [A caller's own provider key](/governance/provider-credentials/#a-callers-own-provider-key).
+
+### caller_provider_key_missing
+
+**401.** The model is served by a provider with `auth: caller` (Whose key: Each caller's own key), which keeps no key of Enterplace's, and the request carries no `x-enterplace-provider-key`. Nothing is sent to the provider.
+
+**Fix:** send your own provider key in `x-enterplace-provider-key` (the key alone, no `Bearer`), next to your Enterplace key in `Authorization`. Or ask an admin to set Whose key to Enterplace's key on that provider.
 
 ### caller_provider_key_unsupported
 

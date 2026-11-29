@@ -290,8 +290,10 @@ function AddProvider({
   // A pasted key by default; a variable only when asked for, or when no key can be kept here.
   const [useEnv, setUseEnv] = useState(!seal);
   const need = chosen?.key ?? "required";
+  const [whose, setWhose] = useState<"key" | "caller">("key");
   // With no master key a pasted key cannot be kept: such a provider is added only with its key in a variable.
-  const blocked = need === "required" && !data.sealing && !keyEnv.trim();
+  const blocked =
+    need === "required" && !data.sealing && !keyEnv.trim() && whose === "key";
   const [refused, setRefused] = useState("");
   const pick = (value: string) => {
     setTyped(value);
@@ -305,9 +307,11 @@ function AddProvider({
         "providers",
         need === "none"
           ? { preset, name, url, models }
-          : useEnv
-            ? { preset, name, key_env: keyEnv, url, models }
-            : { preset, name, key, url, models },
+          : whose === "caller"
+            ? { preset, name, url, models, auth: "caller" }
+            : useEnv
+              ? { preset, name, key_env: keyEnv, url, models }
+              : { preset, name, key, url, models },
       ),
     );
     if (answer) setRefused(answer);
@@ -370,6 +374,9 @@ function AddProvider({
                 : "Enterplace signs its requests with the cloud's own credentials where it runs."}
             </p>
           ) : (
+            <WhoseKey value={whose} onChange={setWhose} />
+          )}
+          {need === "none" || whose === "caller" ? null : (
             <>
               {data.sealing ? null : (
                 <div
@@ -456,7 +463,11 @@ function AddProvider({
               values={models}
               onChange={setModels}
               suggestions={chosen?.models ?? []}
-              placeholder={models.length ? "Add another model" : "anthropic/claude-sonnet-5-5"}
+              placeholder={
+                models.length
+                  ? "Add another model"
+                  : "anthropic/claude-sonnet-5-5"
+              }
             />
           </Field>
           <details className="grid gap-4">
@@ -508,6 +519,11 @@ function EditProvider({
   const [retries, setRetries] = useState(provider.retries?.toString() ?? "");
   const [fallback, setFallback] = useState(provider.fallback ?? "none");
   const [refused, setRefused] = useState("");
+  const wasCaller = provider.key === "each caller's own key";
+  const [whose, setWhose] = useState<"key" | "caller">(
+    wasCaller ? "caller" : "key",
+  );
+  const [key, setKey] = useState("");
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const answer = await change(() =>
@@ -515,6 +531,8 @@ function EditProvider({
         models,
         retries,
         fallback: fallback === "none" ? "" : fallback,
+        ...(whose === "caller" ? { auth: "caller" } : {}),
+        ...(whose === "key" && wasCaller ? { auth: "key", key } : {}),
       }),
     );
     if (answer) setRefused(answer);
@@ -535,6 +553,27 @@ function EditProvider({
           >
             <ChipsInput id="models" values={models} onChange={setModels} />
           </Field>
+          {provider.key === "each caller's own login" ||
+          provider.key === "no key needed" ? null : (
+            <WhoseKey value={whose} onChange={setWhose} />
+          )}
+          {whose === "key" && wasCaller ? (
+            <Field
+              id="key"
+              label="Provider key"
+              hint="Stored encrypted under the master key. It is in no record and no page."
+            >
+              <Input
+                id="key"
+                type="password"
+                className="t-mono"
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+                autoComplete="off"
+                required
+              />
+            </Field>
+          ) : null}
           <Field
             id="retries"
             label="Retries"
@@ -581,5 +620,38 @@ function EditProvider({
         </Form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function WhoseKey({
+  value,
+  onChange,
+}: {
+  value: "key" | "caller";
+  onChange: (v: "key" | "caller") => void;
+}) {
+  return (
+    <Field
+      id="whose"
+      label="Whose key"
+      hint={
+        value === "caller"
+          ? "Enterplace keeps no key. Each caller sends their own in the header x-enterplace-provider-key, next to their Enterplace key."
+          : "Enterplace sends its own key. A caller may still send theirs in x-enterplace-provider-key."
+      }
+    >
+      <Select
+        value={value}
+        onValueChange={(v) => onChange(v as "key" | "caller")}
+      >
+        <SelectTrigger id="whose">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="key">Enterplace&apos;s key</SelectItem>
+          <SelectItem value="caller">Each caller&apos;s own key</SelectItem>
+        </SelectContent>
+      </Select>
+    </Field>
   );
 }

@@ -471,6 +471,8 @@ pub struct ProviderRoute {
     pub oci: Option<Arc<oci::Signer>>,
     /// `auth: passthrough`: no key of Enterplace's. Each request carries the caller's own login, sent on unchanged.
     pub passthrough: bool,
+    /// `auth: caller`: no key of Enterplace's. Each request must carry the caller's own in x-enterplace-provider-key.
+    pub caller_key_only: bool,
     /// A passthrough request without x-enterplace-user is recorded as an unknown person, not refused.
     pub identity_optional: bool,
     /// The PEM client certificate chain and key presented to it (mutual TLS), read when the route is built.
@@ -844,6 +846,7 @@ struct Upstream {
     chat_as_responses: bool,
     oci: Option<Arc<oci::Signer>>,
     passthrough: bool,
+    caller_key_only: bool,
     identity_optional: bool,
     /// The TLS configuration that presents its client certificate, and the name its pooled clients go by.
     tls: Option<(String, Arc<enterplace_console::tls::rustls::ClientConfig>)>,
@@ -1078,6 +1081,7 @@ pub(crate) fn upstream_of(route: &ProviderRoute) -> Result<Upstream, ConfigError
         chat_as_responses: route.chat_as_responses,
         oci: route.oci.clone(),
         passthrough: route.passthrough,
+        caller_key_only: route.caller_key_only,
         identity_optional: route.identity_optional,
         tls: (route.client_cert.is_some() || route.ca_file.is_some())
             .then(|| {
@@ -1154,6 +1158,7 @@ fn build(
             chat_as_responses: false,
             oci: None,
             passthrough: false,
+            caller_key_only: false,
             identity_optional: false,
             tls: None,
         });
@@ -8978,6 +8983,16 @@ fn outbound(
                 "Refused: x-enterplace-provider-key holds a character that cannot go in an HTTP header. Send your provider key alone.",
             )
         })?),
+        None if provider.caller_key_only => {
+            return Err(Refusal::new(
+                StatusCode::UNAUTHORIZED,
+                "caller_provider_key_missing",
+                format!(
+                    "Refused: provider \"{}\" uses each caller's own provider key, and Enterplace keeps none for it. Send yours in the header x-enterplace-provider-key (the key alone, no \"Bearer\"), next to your Enterplace key in Authorization.",
+                    provider.name
+                ),
+            ));
+        }
         None => match pool_key.and_then(|k| provider.pool.get(k)) {
             Some((header, _)) => Some(header.clone()),
             None => provider.key.clone(),

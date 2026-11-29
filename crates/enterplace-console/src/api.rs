@@ -530,6 +530,8 @@ async fn providers(State(console): State<Console>, headers: HeaderMap) -> Respon
             .map(|p| {
                 let key = if p.get("auth").and_then(Value::as_str) == Some("passthrough") {
                     "each caller's own login".to_string()
+                } else if p.get("auth").and_then(Value::as_str) == Some("caller") {
+                    "each caller's own key".to_string()
                 } else if let Some(c) = p.get("credential").and_then(Value::as_str) {
                     format!("sealed credential {c}")
                 } else if let Some(e) = p.get("key_env").and_then(Value::as_str) {
@@ -686,6 +688,33 @@ fn provider_fields(
         }
         None => {}
     }
+    // Whose key goes to the provider. A key pasted with "key" was sealed under the provider's name before this runs.
+    match text(body, "auth") {
+        "caller" => {
+            for k in ["credential", "key_env", "key_file", "keys"] {
+                entry.remove(k);
+            }
+            entry.insert("auth".into(), "caller".into());
+        }
+        "key" if entry.get("auth").and_then(Value::as_str) == Some("caller") => {
+            let Some(name) = entry
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+            else {
+                return Err("This provider has no name.".into());
+            };
+            if text(body, "key").is_empty() {
+                return Err(
+                    "Paste the provider key Enterplace sends, or keep each caller's own key."
+                        .into(),
+                );
+            }
+            entry.remove("auth");
+            entry.insert("credential".into(), name.into());
+        }
+        _ => {}
+    }
     if body.contains_key("fallback") {
         match text(body, "fallback") {
             "" => {
@@ -728,11 +757,13 @@ async fn provider_add(
         }
         // A provider that takes no key keeps none, whatever the form sent: the demo model is answered inside the
         // gateway, and AWS signs with its own credentials.
+        let caller = text(&body, "auth") == "caller";
         let (key, key_env) = match preset.key_need() {
             "none" => (String::new(), String::new()),
+            _ if caller => (String::new(), String::new()),
             _ => (text(&body, "key").to_string(), text(&body, "key_env").to_string()),
         };
-        if key.is_empty() && key_env.is_empty() && preset.key_need() == "required" {
+        if key.is_empty() && key_env.is_empty() && preset.key_need() == "required" && !caller {
             return Err(bad(format!(
                 "{} needs a key: paste it to keep it sealed, or name the environment variable that holds it.",
                 preset.name
@@ -767,7 +798,9 @@ async fn provider_add(
         let mut entry = Map::new();
         entry.insert("name".into(), name.clone().into());
         entry.insert("preset".into(), preset.id.into());
-        if !key.is_empty() {
+        if caller {
+            entry.insert("auth".into(), "caller".into());
+        } else if !key.is_empty() {
             entry.insert("credential".into(), name.clone().into());
         } else if !key_env.is_empty() {
             entry.insert("key_env".into(), key_env.into());
@@ -798,6 +831,16 @@ async fn provider_edit(
         async {
             let admin = signed_in(&console, &headers, true).await?;
             let body = body_of(&bytes)?;
+            if text(&body, "auth") == "key" && !text(&body, "key").is_empty() {
+                let tree = read_tree(&console)?;
+                let preset = str_objects(tree.get("providers"))
+                    .find(|p| p.get("name").and_then(Value::as_str) == Some(name.as_str()))
+                    .and_then(|p| p.get("preset").or_else(|| p.get("kind")))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                seal(&console, &admin, &name, &preset, text(&body, "key")).await?;
+            }
             let target = json!({ "provider": name, "models": list(&body, "models") });
             let note = format!("Change provider {name}");
             commit(&console, &admin, "change_provider", note, target, |tree| {
