@@ -7,6 +7,11 @@ one repository. How a release is made: RELEASING.md.
 
 ## [Unreleased]
 
+### Added
+
+- Opper in the provider catalog (`preset: opper`), with the key pasted in Add a provider. Picking it fills in
+  `claude-sonnet-5-5`, `gpt-6.2-sol`, `claude-haiku-5-5` and `gemini-3.8-flash`.
+
 ## [1.0.3] - 2026-11-29
 
 ### Added
