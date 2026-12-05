@@ -463,6 +463,8 @@ p code, li code, dd code, td code { background: var(--surface); border-radius: 6
 .ftr-about { display: flex; flex-direction: column; gap: 14px; color: var(--muted); font-size: 15px; }
 .ftr-contact { color: var(--fg); font-weight: 600; }
 .ftr-contact a { color: inherit; }
+.about-body { display: flex; flex-direction: column; gap: 18px; max-width: 760px; }
+.about-body .lead { color: var(--text); }
 .cta-contact { font-size: clamp(18px, 2vw, 22px); font-weight: 600; }
 .cta-contact a { color: inherit; }
 .ftr-cols { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 32px 24px; font-size: 15px; }
