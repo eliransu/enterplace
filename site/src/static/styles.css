@@ -459,6 +459,10 @@ p code, li code, dd code, td code { background: var(--surface); border-radius: 6
 .ftr { margin-top: var(--gap); border-top: 1px solid var(--line); }
 .ftr-top { padding-top: 56px; padding-bottom: 40px; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px 64px; }
 .ftr-about { display: flex; flex-direction: column; gap: 14px; color: var(--muted); font-size: 15px; }
+.ftr-contact { color: var(--fg); font-weight: 600; }
+.ftr-contact a { color: inherit; }
+.cta-contact { font-size: clamp(18px, 2vw, 22px); font-weight: 600; }
+.cta-contact a { color: inherit; }
 .ftr-cols { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 32px 24px; font-size: 15px; }
 .ftr-cols div { display: flex; flex-direction: column; }
 .ftr-cols h2 { font-size: 15px; line-height: 1.4; font-weight: 600; letter-spacing: 0; margin-bottom: 8px; }
