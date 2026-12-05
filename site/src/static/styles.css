@@ -434,6 +434,8 @@ p code, li code, dd code, td code { background: var(--surface); border-radius: 6
 .edition h2, .edition h3 { font-size: 32px; line-height: 1.1; }
 .edition > p { color: var(--muted); }
 .edition .btn { align-self: flex-start; margin-top: auto; }
+.edition .actions { margin-top: auto; }
+.edition .actions .btn { margin-top: 0; }
 .fields { font: 13px/1.9 var(--mono); word-spacing: 6px; color: var(--text); }
 
 /* Deploy targets */

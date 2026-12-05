@@ -20,7 +20,8 @@ ROOT = Path(__file__).parent
 SRC, OUT = ROOT / "src", ROOT / "public"
 SITE = "https://enterplace.dev"
 DOCS = "https://docs.enterplace.dev"
-VERSION = "0.1.0"
+# The site shows the release the workspace builds, so it never lags a version bump.
+VERSION = re.search(r'^version = "([^"]+)"', (Path(__file__).resolve().parent.parent / "Cargo.toml").read_text(), re.M).group(1)
 ROOT_FILES = {"404"}  # written as public/<name>.html, left out of the sitemap
 
 
