@@ -1,6 +1,9 @@
 # Supply chain gate. Run with `cargo deny check`.
 [advisories]
 yanked = "deny"
+# chrono is only pulled in by posthog-rs, for timestamps it formats; unmaintained, with no known vulnerability.
+# Drop this when posthog-rs moves off it.
+ignore = [{ id = "RUSTSEC-2026-0543", reason = "transitive via posthog-rs, no vulnerability" }]
 
 [licenses]
 allow = ["Apache-2.0", "MIT", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib", "CDLA-Permissive-2.0"]
