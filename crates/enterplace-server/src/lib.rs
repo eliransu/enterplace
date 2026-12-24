@@ -2922,7 +2922,14 @@ async fn check<'a>(
                 }
                 other => other,
             };
-            let (chain, shape, routing) = found?;
+            let (chain, shape, routing) = found.map_err(|mut refusal| {
+                if refusal.code == "unknown_model"
+                    && let Some(near) = nearest_model(version, rule, person, model)
+                {
+                    refusal.message = format!("{} Did you mean \"{near}\"?", refusal.message);
+                }
+                refusal
+            })?;
             seen.routing = routing;
             let chosen = chain.first().map_or(0, |c| c.provider);
             let alias = version.aliases.iter().find(|a| a.name == *model);
@@ -4452,6 +4459,26 @@ fn unserved(model: &str) -> Refusal {
             enterplace_core::policy::NEW_CALLERS_PAGE
         ),
     )
+}
+
+/// The model a typo most likely meant: one a provider lists or an alias, within two edits, that the caller's rule and
+/// key both allow, so a refusal never names a model this caller could not use.
+fn nearest_model(
+    version: &Snapshot,
+    rule: &Rule,
+    person: &Principal,
+    model: &str,
+) -> Option<String> {
+    let listed = version.providers.iter().flat_map(|p| &p.models);
+    let aliases = version.aliases.iter().map(|a| &a.name);
+    listed
+        .chain(aliases)
+        .filter(|m| !m.contains('*') && m.as_str() != model && rule.allows(m))
+        .filter(|m| person.models.as_ref().is_none_or(|k| k.contains(m)))
+        .map(|m| (enterplace_core::config::distance(model, m), m))
+        .filter(|(d, _)| *d <= 2)
+        .min_by_key(|(d, _)| *d)
+        .map(|(_, m)| m.clone())
 }
 
 /// What a request's body becomes on its way to a provider. Every deployment tried for one request takes the same.

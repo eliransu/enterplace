@@ -304,6 +304,22 @@ async fn observe_still_refuses_unknown_model() -> TestResult {
     Ok(())
 }
 
+/// A typo gets the nearest model the caller may use, never one its rule does not allow: "m2x" is one edit from "m2",
+/// which the payments rule does not allow, and two from "m", which it does.
+#[tokio::test(flavor = "multi_thread")]
+async fn unknown_model_suggests_the_nearest_model_the_rule_allows() -> TestResult {
+    let s = setup("near", "mode: observe\n", RULES).await?;
+    let response = s.gw.router.clone().oneshot(chat(PAT, "m2x", "hi")?).await?;
+    let body = response.into_body().collect().await?.to_bytes();
+    let body: Value = serde_json::from_slice(&body)?;
+    let message = body["error"]["message"].as_str().unwrap_or_default();
+    assert_eq!(body["error"]["code"], "unknown_model", "{body}");
+    assert!(message.contains("Did you mean \"m\"?"), "{message}");
+    assert!(!message.contains("\"m2\""), "{message}");
+    assert_eq!(s.hits.load(Ordering::SeqCst), 0);
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn observe_still_honours_kill_switch() -> TestResult {
     let s = setup("kill", "mode: observe\n", RULES).await?;
