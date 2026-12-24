@@ -632,6 +632,12 @@ pub const PRESETS: &[Preset] = &[
         "https://openrouter.ai/docs/api/reference/overview",
     ),
     hosted(
+        "opper",
+        "Opper",
+        "https://api.opper.ai/v3/compat",
+        "https://docs.opper.ai/build/gateway/drop-in-sdks",
+    ),
+    hosted(
         "ovhcloud",
         "OVHcloud AI Endpoints",
         "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
@@ -1261,6 +1267,15 @@ pub const DEFAULT_MODELS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "opper",
+        &[
+            "claude-sonnet-5-5",
+            "gpt-6.2-sol",
+            "claude-haiku-5-5",
+            "gemini-3.8-flash",
+        ],
+    ),
+    (
         "ovhcloud",
         &[
             "Qwen3.5-397B-A17B",
@@ -1663,6 +1678,22 @@ mod tests {
         let claude = loaded.providers.first().ok_or("no provider")?;
         assert_eq!(claude.kind, Kind::Anthropic);
         assert_eq!(claude.url, "https://api.anthropic.com/v1");
+        Ok(())
+    }
+
+    #[test]
+    fn a_preset_whose_path_has_no_v1_gets_the_route_after_it() -> TestResult {
+        // Opper's path has no /v1: the route's /v1 is dropped and the rest goes after /v3/compat.
+        let loaded = check(
+            "  - name: opper\n    preset: opper\n    key_env: OPPER_API_KEY\n    models: [claude-sonnet-5-5]\n",
+        )
+        .map_err(|e| e.join("\n"))?;
+        let opper = loaded.providers.first().ok_or("no provider")?;
+        assert_eq!(opper.kind, Kind::OpenAi);
+        assert_eq!(
+            crate::config::join(&opper.url, "/v1/chat/completions"),
+            "https://api.opper.ai/v3/compat/chat/completions"
+        );
         Ok(())
     }
 
