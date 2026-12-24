@@ -7,12 +7,20 @@ one repository. How a release is made: RELEASING.md.
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-24
+
 ### Added
 
 - A request for a model no provider serves gets the nearest model name in its `unknown_model` refusal, within two
   edits (`Did you mean "gpt-4o-mini"?`), only one the caller's rule and key allow (#24).
 - Opper in the provider catalog (`preset: opper`), with the key pasted in Add a provider. Picking it fills in
-  `claude-sonnet-5-5`, `gpt-6.2-sol`, `claude-haiku-5-5` and `gemini-3.8-flash`.
+  `claude-sonnet-5-5`, `gpt-6.2-sol`, `claude-haiku-5-5` and `gemini-3.8-flash`. Contributed by Felix Wunderlich.
+
+### Security
+
+- serde_json 1.0.157, for RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659. The gateway parses request
+  bodies with it; 0650 lets a deeply nested body overflow the stack. Upgrade if callers you do not trust reach the
+  gateway.
 
 ## [1.0.3] - 2026-11-29
 
