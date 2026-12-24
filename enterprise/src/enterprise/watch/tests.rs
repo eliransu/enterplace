@@ -22,10 +22,79 @@ use crate::enterprise::testing::*;
 use enterplace_server::sql::Sql;
 use enterplace_server::store::TestStore;
 
-const LOGS_JSON: &[u8] = include_bytes!("fixtures/claude-code-2.1.325-logs.json");
-const METRICS_JSON: &[u8] = include_bytes!("fixtures/claude-code-2.1.325-metrics.json");
-const LOGS_PB: &[u8] = include_bytes!("fixtures/claude-code-2.1.325-logs.pb");
-const METRICS_PB: &[u8] = include_bytes!("fixtures/claude-code-2.1.325-metrics.pb");
+// The export was captured on 2026-11-14, and the summary counts the last 30 days: each test sends it moved forward by
+// whole days to today, so it never ages out. Whole days keep the bytes the same all day, which the retry tests need.
+const CAPTURED_NS: u64 = 1_794_679_540_000_000_000;
+const CAPTURE_SPAN_NS: u64 = 60_000_000_000;
+
+fn moved_by() -> u64 {
+    const DAY_NS: u64 = 86_400_000_000_000;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX));
+    now.saturating_sub(CAPTURED_NS) / DAY_NS * DAY_NS
+}
+
+/// The protobuf export with every capture timestamp (a fixed64 of the capture minute, whole milliseconds) moved to
+/// today. Same length, so the message stays valid.
+fn moved_pb(raw: &[u8]) -> Vec<u8> {
+    let (by, mut out, mut i) = (moved_by(), raw.to_vec(), 0);
+    while i + 8 <= out.len() {
+        let bytes: [u8; 8] = out[i..i + 8].try_into().unwrap_or_default();
+        let v = u64::from_le_bytes(bytes);
+        if (CAPTURED_NS..CAPTURED_NS + CAPTURE_SPAN_NS).contains(&v) && v % 1_000_000 == 0 {
+            out[i..i + 8].copy_from_slice(&(v + by).to_le_bytes());
+            i += 8;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The JSON export with each `...UnixNano` value moved to today: the same 19 digits.
+fn moved_json(raw: &[u8]) -> Vec<u8> {
+    let (by, text) = (moved_by(), String::from_utf8_lossy(raw));
+    let prefix = &CAPTURED_NS.to_string()[..9];
+    let mut out = String::with_capacity(text.len());
+    let mut rest: &str = &text;
+    while let Some(at) = rest.find(prefix) {
+        out.push_str(&rest[..at]);
+        let digits = &rest[at..at + 19.min(rest.len() - at)];
+        match digits.parse::<u64>() {
+            Ok(v) if digits.len() == 19 => out.push_str(&(v + by).to_string()),
+            _ => out.push_str(digits),
+        }
+        rest = &rest[at + digits.len()..];
+    }
+    out.push_str(rest);
+    out.into_bytes()
+}
+
+fn logs_json() -> &'static [u8] {
+    static MOVED: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|| {
+        moved_json(include_bytes!("fixtures/claude-code-2.1.325-logs.json"))
+    });
+    &MOVED
+}
+fn metrics_json() -> &'static [u8] {
+    static MOVED: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|| {
+        moved_json(include_bytes!("fixtures/claude-code-2.1.325-metrics.json"))
+    });
+    &MOVED
+}
+fn logs_pb() -> &'static [u8] {
+    static MOVED: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|| {
+        moved_pb(include_bytes!("fixtures/claude-code-2.1.325-logs.pb"))
+    });
+    &MOVED
+}
+fn metrics_pb() -> &'static [u8] {
+    static MOVED: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|| {
+        moved_pb(include_bytes!("fixtures/claude-code-2.1.325-metrics.pb"))
+    });
+    &MOVED
+}
 const PROTOBUF: &str = "application/x-protobuf";
 const JSON: &str = "application/json";
 const MAYA: &str = "maya.cohen@example.com";
@@ -163,10 +232,13 @@ fn metric(reply: &Value, list: &str, key: &str, of: &str, metric: &str) -> f64 {
 fn the_real_export_reads_the_same_as_json_and_as_protobuf() -> Result<(), Error> {
     for (points, events) in [
         (
-            otlp::metrics_json(METRICS_JSON)?,
-            otlp::logs_json(LOGS_JSON)?,
+            otlp::metrics_json(metrics_json())?,
+            otlp::logs_json(logs_json())?,
         ),
-        (otlp::metrics_proto(METRICS_PB)?, otlp::logs_proto(LOGS_PB)?),
+        (
+            otlp::metrics_proto(metrics_pb())?,
+            otlp::logs_proto(logs_pb())?,
+        ),
     ] {
         let value = |metric: &str, kind: &str| -> f64 {
             points
@@ -209,7 +281,7 @@ fn the_real_export_reads_the_same_as_json_and_as_protobuf() -> Result<(), Error>
     }
     // Not protobuf, and protobuf cut short, are errors, never a panic or a partial read taken as whole.
     assert!(otlp::metrics_proto(b"{\"resourceMetrics\": []}").is_err());
-    assert!(otlp::logs_proto(&LOGS_PB[..LOGS_PB.len() - 7]).is_err());
+    assert!(otlp::logs_proto(&logs_pb()[..logs_pb().len() - 7]).is_err());
     assert!(otlp::logs_json(b"\x0a\x03abc").is_err());
     Ok(())
 }
@@ -239,7 +311,7 @@ async fn a_real_claude_code_export_gives_the_person_tokens_and_cost_once() -> Re
         "/otlp/v1/metrics",
         &token,
         PROTOBUF,
-        METRICS_PB.to_vec(),
+        metrics_pb().to_vec(),
     )
     .await?;
     assert_eq!((sent.status, sent.text.as_str()), (StatusCode::OK, ""));
@@ -249,12 +321,15 @@ async fn a_real_claude_code_export_gives_the_person_tokens_and_cost_once() -> Re
         "/otlp/v1/logs",
         &token,
         PROTOBUF,
-        LOGS_PB.to_vec(),
+        logs_pb().to_vec(),
     )
     .await?;
     assert_eq!(sent.status, StatusCode::OK, "{}", sent.text);
     // Claude Code retries an export it got no answer to: the same bytes count once.
-    for (path, body) in [("/otlp/v1/metrics", METRICS_PB), ("/otlp/v1/logs", LOGS_PB)] {
+    for (path, body) in [
+        ("/otlp/v1/metrics", metrics_pb()),
+        ("/otlp/v1/logs", logs_pb()),
+    ] {
         let again = send(&gw.app, "POST", path, &token, PROTOBUF, body.to_vec()).await?;
         assert_eq!(again.status, StatusCode::OK, "{}", again.text);
     }
@@ -311,8 +386,8 @@ async fn a_real_claude_code_export_gives_the_person_tokens_and_cost_once() -> Re
 
     // The same session's other run, sent as JSON: a second session, counted beside the first.
     for (path, body) in [
-        ("/otlp/v1/metrics", METRICS_JSON),
-        ("/otlp/v1/logs", LOGS_JSON),
+        ("/otlp/v1/metrics", metrics_json()),
+        ("/otlp/v1/logs", logs_json()),
     ] {
         let sent = send(&gw.app, "POST", path, &token, JSON, body.to_vec()).await?;
         assert_eq!(sent.status, StatusCode::OK, "{}", sent.text);
@@ -782,7 +857,7 @@ async fn a_missing_wrong_revoked_or_expired_token_and_a_bad_export_are_refused()
 
     let zeros = format!("enterplace_watch_{}", "0".repeat(64));
     for bad in ["", "enterplace_dev_abc", zeros.as_str(), ADMIN_KEY] {
-        let refused = post(bad, PROTOBUF, LOGS_PB).await?;
+        let refused = post(bad, PROTOBUF, logs_pb()).await?;
         assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{bad}");
         assert_eq!(
             refused.body["error"]["code"], "invalid_token",
@@ -797,7 +872,7 @@ async fn a_missing_wrong_revoked_or_expired_token_and_a_bad_export_are_refused()
     }
 
     // What is not OTLP over HTTP is refused with the fix, after the token is checked.
-    let grpc = post(&token, "application/grpc", LOGS_PB).await?;
+    let grpc = post(&token, "application/grpc", logs_pb()).await?;
     assert_eq!(grpc.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
     assert!(
         grpc.text
@@ -807,8 +882,8 @@ async fn a_missing_wrong_revoked_or_expired_token_and_a_bad_export_are_refused()
     );
     for (kind, body) in [
         (PROTOBUF, &b"{\"resourceLogs\": []}"[..]),
-        (JSON, LOGS_PB),
-        (PROTOBUF, &LOGS_PB[..LOGS_PB.len() - 7]),
+        (JSON, logs_pb()),
+        (PROTOBUF, &logs_pb()[..logs_pb().len() - 7]),
     ] {
         let bad = post(&token, kind, body).await?;
         assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{}", bad.text);
@@ -832,14 +907,17 @@ async fn a_missing_wrong_revoked_or_expired_token_and_a_bad_export_are_refused()
                 .header(header::AUTHORIZATION, format!("Bearer {token}"))
                 .header(header::CONTENT_TYPE, PROTOBUF)
                 .header(header::CONTENT_ENCODING, "br")
-                .body(Body::from(LOGS_PB.to_vec()))?,
+                .body(Body::from(logs_pb().to_vec()))?,
         )
         .await?;
     assert_eq!(brotli.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
     assert!(watch_records(&gw)?.is_empty(), "nothing refused was kept");
 
     // Revoked: refused from then on. Revoking it again, or an unknown one, is not found.
-    assert_eq!(post(&old, PROTOBUF, LOGS_PB).await?.status, StatusCode::OK);
+    assert_eq!(
+        post(&old, PROTOBUF, logs_pb()).await?.status,
+        StatusCode::OK
+    );
     let revoked = admin(
         &gw.app,
         "DELETE",
@@ -849,7 +927,7 @@ async fn a_missing_wrong_revoked_or_expired_token_and_a_bad_export_are_refused()
     .await?;
     assert_eq!(revoked.status, StatusCode::OK, "{}", revoked.text);
     assert_eq!(
-        post(&old, PROTOBUF, LOGS_PB).await?.body["error"]["code"],
+        post(&old, PROTOBUF, logs_pb()).await?.body["error"]["code"],
         "invalid_token"
     );
     let again = admin(
@@ -876,7 +954,7 @@ async fn a_missing_wrong_revoked_or_expired_token_and_a_bad_export_are_refused()
             .try_get(0)?;
         assert_eq!(hashes, 2, "tokens are kept as hashes");
     }
-    let expired = post(&token, PROTOBUF, LOGS_PB).await?;
+    let expired = post(&token, PROTOBUF, logs_pb()).await?;
     assert_eq!(expired.status, StatusCode::UNAUTHORIZED);
     assert_eq!(
         expired.body["error"]["code"], "token_expired",
@@ -985,7 +1063,10 @@ async fn watched_requests_are_in_usage_the_request_log_analytics_and_coverage() 
         path: "/v1/messages",
         ..Default::default()
     })?;
-    for (path, body) in [("/otlp/v1/metrics", METRICS_PB), ("/otlp/v1/logs", LOGS_PB)] {
+    for (path, body) in [
+        ("/otlp/v1/metrics", metrics_pb()),
+        ("/otlp/v1/logs", logs_pb()),
+    ] {
         assert_eq!(
             send(&gw.app, "POST", path, &token, PROTOBUF, body.to_vec())
                 .await?
@@ -1118,7 +1199,7 @@ async fn without_the_feature_watch_answers_license_required_and_makes_no_tables(
                 path,
                 ADMIN_KEY,
                 PROTOBUF,
-                METRICS_PB.to_vec(),
+                metrics_pb().to_vec(),
             )
             .await?;
             assert_eq!(answer.status, StatusCode::FORBIDDEN, "{path}");
@@ -1174,7 +1255,7 @@ async fn the_watch_tables_follow_retention_and_legal_hold() -> Result<(), Error>
             "/otlp/v1/metrics",
             &token,
             PROTOBUF,
-            METRICS_PB.to_vec()
+            metrics_pb().to_vec()
         )
         .await?
         .status,
@@ -1202,7 +1283,7 @@ async fn the_watch_tables_follow_retention_and_legal_hold() -> Result<(), Error>
             "/otlp/v1/logs",
             &token,
             PROTOBUF,
-            LOGS_PB.to_vec()
+            logs_pb().to_vec()
         )
         .await?
         .status,
@@ -1362,9 +1443,9 @@ async fn a_gzip_export_is_read_and_one_that_unpacks_too_large_is_refused() -> Re
     };
 
     // As Claude Code sends with OTEL_EXPORTER_OTLP_COMPRESSION=gzip: both signals, protobuf and JSON.
-    let sent = post("/otlp/v1/metrics", PROTOBUF, gzip(METRICS_PB)?).await?;
+    let sent = post("/otlp/v1/metrics", PROTOBUF, gzip(metrics_pb())?).await?;
     assert_eq!((sent.status, sent.text.as_str()), (StatusCode::OK, ""));
-    let sent = post("/otlp/v1/logs", JSON, gzip(LOGS_JSON)?).await?;
+    let sent = post("/otlp/v1/logs", JSON, gzip(logs_json())?).await?;
     assert_eq!(sent.status, StatusCode::OK, "{}", sent.text);
     let seen = summary(&gw.app).await?;
     assert_eq!(seen.body["totals"]["tokens_input"], json!(1200.0));
@@ -1388,8 +1469,8 @@ async fn a_gzip_export_is_read_and_one_that_unpacks_too_large_is_refused() -> Re
     assert_eq!(full.status, StatusCode::BAD_REQUEST, "{}", full.text);
 
     // Not gzip, and gzip cut short: refused with the fix, nothing kept.
-    let cut = gzip(LOGS_PB)?;
-    for body in [LOGS_PB.to_vec(), cut[..cut.len() - 9].to_vec()] {
+    let cut = gzip(logs_pb())?;
+    for body in [logs_pb().to_vec(), cut[..cut.len() - 9].to_vec()] {
         let refused = post("/otlp/v1/logs", PROTOBUF, body).await?;
         assert_eq!(
             (refused.status, refused.body["error"]["code"].as_str()),
@@ -1730,7 +1811,7 @@ async fn a_viewer_lists_watch_tokens_and_only_an_owner_or_admin_issues_and_revok
         "/otlp/v1/logs",
         &token,
         PROTOBUF,
-        LOGS_PB.to_vec(),
+        logs_pb().to_vec(),
     )
     .await?;
     assert_eq!(
@@ -1867,7 +1948,7 @@ async fn setup_creates_its_token_through_a_gateway_that_listens() -> Result<(), 
         ureq::post(&endpoint)
             .set("authorization", &bearer)
             .set("content-type", PROTOBUF)
-            .send_bytes(LOGS_PB)
+            .send_bytes(logs_pb())
             .map(|r| r.status())
             .map_err(|e| e.to_string())
     })
