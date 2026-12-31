@@ -7,6 +7,11 @@ one repository. How a release is made: RELEASING.md.
 
 ## [Unreleased]
 
+### Added
+
+- AI API (aiapi.network) in the provider catalog (`preset: aiapi-network`), with the key pasted in Add a provider.
+  Picking it fills in `deepseek-v4.1-flash` and `gpt-6.1-terra`.
+
 ## [1.0.4] - 2026-12-24
 
 ### Added

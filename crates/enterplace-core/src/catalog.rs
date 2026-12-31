@@ -134,6 +134,12 @@ pub const PRESETS: &[Preset] = &[
         "https://docs.ai21.com/reference/jamba-1-6-api-ref",
     ),
     hosted(
+        "aiapi-network",
+        "AI API (aiapi.network)",
+        "https://api.aiapi.network/v1",
+        "https://docs.aiapi.network/quickstart",
+    ),
+    hosted(
         "aihubmix",
         "AIHubMix",
         "https://aihubmix.com/v1",
@@ -947,6 +953,7 @@ pub const DEFAULT_MODELS: &[(&str, &[&str])] = &[
         ],
     ),
     ("ai21", &["jamba-large", "jamba-mini"]),
+    ("aiapi-network", &["deepseek-v4.1-flash", "gpt-6.1-terra"]),
     (
         "aihubmix",
         &["gpt-6.2-sol", "qwen4-max", "kimi-k3.1-pro", "qwen3.8-27b"],
