@@ -494,6 +494,12 @@ pub const PRESETS: &[Preset] = &[
         "https://docs.withmartian.com/",
     ),
     hosted(
+        "martllm",
+        "MartLLM",
+        "https://api.martllm.com/v1",
+        "https://martllm.com/docs/quickstart",
+    ),
+    hosted(
         "meta",
         "Meta Model API",
         "https://api.meta.ai/v1",
@@ -1176,6 +1182,15 @@ pub const DEFAULT_MODELS: &[(&str, &[&str])] = &[
         ],
     ),
     ("longcat", &["LongCat-2.5"]),
+    (
+        "martllm",
+        &[
+            "deepseek/deepseek-v4-pro",
+            "deepseek/deepseek-v4-flash",
+            "moonshotai/kimi-k3.1-pro",
+            "z-ai/glm-5.3",
+        ],
+    ),
     ("meta", &["muse-spark-1.3", "muse-ember-1.0"]),
     ("minimax", &["MiniMax-M3", "MiniMax-M3.1-Flash"]),
     ("minimax-cn", &["MiniMax-M3", "MiniMax-M3.1-Flash"]),

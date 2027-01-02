@@ -7,6 +7,11 @@ one repository. How a release is made: RELEASING.md.
 
 ## [Unreleased]
 
+### Added
+
+- MartLLM in the provider catalog (`preset: martllm`), with the key pasted in Add a provider. Picking it fills in
+  `deepseek/deepseek-v4-pro`, `deepseek/deepseek-v4-flash`, `moonshotai/kimi-k3.1-pro` and `z-ai/glm-5.3`.
+
 ## [1.0.4] - 2026-12-24
 
 ### Added
