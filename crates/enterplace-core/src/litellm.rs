@@ -1543,7 +1543,7 @@ general_settings:
     fn a_key_export_becomes_team_rules_and_reissue_lines() -> TestResult {
         let export = r#"[
             {"key_alias": "maya", "team_alias": "payments", "models": ["gpt-4o"], "max_budget": 20, "budget_duration": "30d", "tpm_limit": 1000},
-            {"key_alias": "omer", "team_alias": "support", "models": [], "expires": "2027-01-01T00:00:00Z"},
+            {"key_alias": "omer", "team_alias": "support", "models": [], "expires": "2099-01-01T00:00:00Z"},
             {"key_alias": "old", "team_alias": "support", "expires": "2020-01-01"}
         ]"#;
         let imported = import(CONFIG, Some(export))?;
@@ -1559,7 +1559,7 @@ general_settings:
             "{report}"
         );
         assert!(
-            report.contains("enterplace key new omer --team support --expires 2027-01-01"),
+            report.contains("enterplace key new omer --team support --expires 2099-01-01"),
             "{report}"
         );
         // UX13 q2: a key that has expired is not given a line `enterplace key new` would refuse.
